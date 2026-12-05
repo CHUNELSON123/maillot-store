@@ -33,8 +33,8 @@ const groups: Record<SettingTab, SettingField[]> = {
   ],
   'Payment Settings': [
     { key: 'payment_currency', label: 'Payment Currency', description: 'XAF is the only currency supported by the current payment methods.', kind: 'select', options: ['XAF'] },
-    { key: 'payment_methods_enabled', label: 'Enabled Payment Methods', placeholder: 'For example: MTN, Orange, cash' },
-    { key: 'payment_instructions', label: 'Payment Instructions' },
+    { key: 'payment_methods_enabled', label: 'Enabled Payment Methods', description: 'Online checkout is temporarily disabled. This setting is retained for when online payments resume.', placeholder: 'For example: MTN, Orange, cash' },
+    { key: 'payment_instructions', label: 'Payment Instructions', description: 'Online payment instructions are inactive while orders are handled through WhatsApp.' },
   ],
   'Delivery Settings': [
     { key: 'delivery_enabled', label: 'Delivery Available', kind: 'toggle' }, { key: 'delivery_fee', label: 'Default Delivery Fee', kind: 'number' },

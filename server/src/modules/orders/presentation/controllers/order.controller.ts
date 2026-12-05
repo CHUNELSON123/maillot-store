@@ -6,6 +6,7 @@ import {
   Patch,
   Post,
   Req,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 
@@ -45,6 +46,9 @@ export class OrderController {
   @Post()
   @UseGuards(OptionalJwtAuthGuard)
   create(@Req() request: AuthenticatedRequest, @Body() dto: CreateOrderDto) {
+    if (dto.source === 'WEBSITE') {
+      throw new ServiceUnavailableException('Website checkout is temporarily unavailable. Please complete your order through WhatsApp.');
+    }
     return this.createOrderUseCase.execute({
       userId: request?.user?.id,
       source: dto.source,

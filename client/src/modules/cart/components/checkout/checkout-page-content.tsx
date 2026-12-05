@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Home, Lock } from "lucide-react";
+import { Home, MessageCircle } from "lucide-react";
 
 import { CustomerLayout } from "@/modules/customer/components/customer-layout";
 import { NewsletterSection } from "@/components/shared/newsletter-section";
@@ -364,7 +364,7 @@ export function CheckoutPageContent() {
     if (!validateCheckout()) return;
     const number = whatsappNumber.replace(/\D/g, "");
     if (!number) {
-      setErrorMessage("The store WhatsApp number is not configured yet. Please place your order normally or contact the store.");
+      setErrorMessage("The store WhatsApp number is not configured. Please contact the store before placing your order.");
       return;
     }
     const itemLines = items.map((item) =>
@@ -420,6 +420,13 @@ export function CheckoutPageContent() {
               Please fill in the information below to complete your order.
             </p>
           </div>
+
+          <section className="mt-4 border border-amber-300 bg-amber-50 p-3" aria-label="Payment availability">
+            <p className="text-[11px] font-bold text-amber-950">Online payments are temporarily unavailable. Complete your order through WhatsApp.</p>
+            <ul className="mt-2 flex flex-wrap gap-2 text-[10px] text-neutral-600">
+              {["MTN Mobile Money", "Orange Money", "Bank Card", "Cash Before Delivery"].map((method) => <li key={method} className="border border-amber-200 bg-white px-2 py-1">{method} · Unavailable</li>)}
+            </ul>
+          </section>
 
           {checkoutMode === "loading" ? <p className="py-12 text-center text-sm text-neutral-500">Loading checkout...</p> : items.length === 0 ? (
             <div className="flex min-h-[350px] flex-col items-center justify-center text-center">
@@ -492,20 +499,16 @@ export function CheckoutPageContent() {
                 <button
                   type="button"
                   disabled={!termsAccepted || isSubmitting}
-                  onClick={handlePlaceOrder}
+                  onClick={handleWhatsAppOrder}
                   className="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-[4px] bg-[#D4AF37] text-[10px] font-extrabold uppercase text-black transition hover:bg-[#c49f25] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Lock size={13} />
-                  {isSubmitting ? "PROCESSING..." : "PLACE ORDER"}
-                </button>
-
-                <button type="button" onClick={handleWhatsAppOrder} disabled={isSubmitting} className="mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-[4px] border border-green-700 text-[10px] font-extrabold uppercase text-green-800 hover:bg-green-50 disabled:opacity-50">
-                  Order via WhatsApp
+                  <MessageCircle size={13} />
+                  ORDER THROUGH WHATSAPP
                 </button>
 
                 <div className="mt-3 flex items-center justify-center gap-1.5 text-center text-[9px] text-neutral-600">
                   <Lock size={11} />
-                  Payment stays pending until it is verified
+                  Online payment is temporarily unavailable. Complete your order through WhatsApp.
                 </div>
               </div>
 

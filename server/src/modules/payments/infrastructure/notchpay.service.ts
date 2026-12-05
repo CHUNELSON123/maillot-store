@@ -9,6 +9,10 @@ import { MobileMoneyCheckoutDto, NotchCheckoutDto } from '../presentation/dto/no
 export class NotchPayService {
   constructor(private readonly prisma: PrismaService, private readonly orders: GetOrderUseCase, private readonly payments: PaymentRepository) {}
 
+  private ensureCheckoutEnabled(): never {
+    throw new ServiceUnavailableException('Online payments are temporarily unavailable. Please complete your order through WhatsApp.');
+  }
+
   private key() {
     const key = process.env.NOTCHPAY_PUBLIC_KEY?.trim();
     if (process.env.NOTCHPAY_MODE !== 'sandbox' || !key || !/^pk_test[._][a-zA-Z0-9]/.test(key)) throw new ServiceUnavailableException('Sandbox payments are not configured. Set NOTCHPAY_MODE=sandbox and provide a Notch Pay test public key.');
@@ -22,6 +26,7 @@ export class NotchPayService {
   }
 
   async selectCash(dto: NotchCheckoutDto, userId?: string) {
+    this.ensureCheckoutEnabled();
     const order = await this.ownedOrder(dto, userId);
     await this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id}::uuid FOR UPDATE`;
@@ -38,6 +43,7 @@ export class NotchPayService {
   }
 
   async charge(dto: MobileMoneyCheckoutDto, userId?: string) {
+    this.ensureCheckoutEnabled();
     const key = this.key();
     const order = await this.ownedOrder(dto, userId);
     if (order.status !== 'PENDING') throw new ConflictException('This order cannot be paid.');
@@ -72,6 +78,7 @@ export class NotchPayService {
   }
 
   async initialize(dto: NotchCheckoutDto, userId?: string) {
+    this.ensureCheckoutEnabled();
     const key = this.key();
     const order = await this.ownedOrder(dto, userId);
     if (!order.payment || order.payment.status !== 'PENDING' || order.status === 'CANCELLED') throw new ConflictException('This order cannot be paid.');
@@ -114,6 +121,7 @@ export class NotchPayService {
   }
 
   async verify(dto: NotchCheckoutDto, userId?: string) {
+    this.ensureCheckoutEnabled();
     const key = this.key();
     const order = await this.ownedOrder(dto, userId);
     if (!order.payment) throw new BadRequestException('No payment was found for this order.');

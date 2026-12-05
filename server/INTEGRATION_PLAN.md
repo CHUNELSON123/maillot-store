@@ -1,12 +1,18 @@
 # Payment and WhatsApp integration plan
 
-## Current checkout behavior
+## Temporary checkout status
+
+Online checkout and NotchPay processing are temporarily disabled. Customers must place orders through the storefront WhatsApp checkout button. Existing payment methods, records, provider adapter, environment variables, and payment UI remain available in the codebase, but the payment page marks the methods unavailable and the NotchPay endpoints return a service-unavailable response. The public website order-creation route also rejects `WEBSITE` orders. Re-enable these routes only after the merchant has an approved payment processor and checkout has been reviewed end to end.
+
+The WhatsApp checkout button opens a prefilled `wa.me` conversation from the number configured in Admin Settings. It does not submit an order to the API or confirm an order until the store handles it.
+
+## Existing order and payment behavior
 
 The API creates orders and pending payment records through the existing Orders and Payments modules. A payment confirmation already owns the side effects that matter: confirming the order, deducting stock, and creating influencer commission. Keep those rules in the current payment use case and repository so provider callbacks cannot bypass them.
 
 WhatsApp notifications already use `WhatsAppNotificationService`. It defaults to `WHATSAPP_MODE=mock`; live sends use the Meta Cloud API and approved templates. Newsletter signup now accepts one email address or one WhatsApp number. A phone signup only sends a welcome template when the customer explicitly opts in.
 
-NotchPay is not connected to checkout yet. The payment API and local order lifecycle are documented below as the implementation contract; the environment example keeps the mode at `mock` until the initialize, verify, and webhook endpoints are implemented and locally tested.
+The NotchPay integration remains in the repository for a future reviewed reactivation; its endpoints are currently guarded off.
 
 ## NotchPay flow
 
