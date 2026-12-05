@@ -2,23 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Home, MessageCircle } from "lucide-react";
+import { Home, Lock, MessageCircle } from "lucide-react";
 
 import { CustomerLayout } from "@/modules/customer/components/customer-layout";
 import { NewsletterSection } from "@/components/shared/newsletter-section";
 import { authStorage } from "@/lib/auth/auth-storage";
 import { authService } from "@/modules/auth/services/auth.service";
 import { customerService } from "@/modules/customer/services/customer.service";
-import { apiClient } from "@/services/api/api-client";
 import { useCart } from "../../hooks/use-cart";
 import { ProductVariant } from "@/modules/catalogue/types/catalogue.types";
 
-import { CheckoutAccountPrompt } from "@/modules/checkout/components/checkout-account-prompt";
 import { CheckoutContactForm } from "./checkout-contact-form";
 import { CheckoutDeliveryForm } from "./checkout-delivery-form";
 import { CheckoutOrderSummary } from "./checkout-order-summary";
-import { orderConfirmationStorage } from "@/modules/orders/services/order-confirmation-storage";
-import { referralAttributionStorage } from "@/modules/influencers/services/influencer.service";
 import { cmsService } from "@/modules/cms/services/cms.service";
 import { buyNowStorage } from "../../services/buy-now-storage";
 import type { CartItem } from "../../types/cart.types";
@@ -27,40 +23,8 @@ export type DeliveryMethod = "delivery" | "pickup";
 
 export type PaymentMethod = "mtn" | "orange" | "card" | "cash";
 
-type CreatedOrder = {
-  id: string;
-  orderNumber: string;
-  createdAt: string;
-  status: string;
-  totalAmount: number;
-  influencerDiscountAmount: number;
-  deliveryMethod: "DELIVERY" | "PICKUP";
-  deliveryFee: number;
-  deliveryAddress: string | null;
-  deliveryCity: string | null;
-  deliveryPostalCode: string | null;
-  payment: {
-    id: string;
-    amount: number;
-    status: string;
-    paymentMethod: string;
-    paidAt: string | null;
-  } | null;
-  items: Array<{
-    id: string;
-    variantId: string;
-    quantity: number;
-    unitPrice: number;
-  }>;
-};
-
-function createGuestAccessToken(): string {
-  const bytes = window.crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 export function CheckoutPageContent() {
-  const { items: cartItems, itemCount: cartItemCount, subtotal: cartSubtotal, customerDiscountAmount: cartDiscount, customerDiscountRate, deliveryRate, deliveryEnabled, freeDeliveryThreshold, deliveryInformation, clearCart, updateVariant } =
+  const { items: cartItems, itemCount: cartItemCount, subtotal: cartSubtotal, customerDiscountAmount: cartDiscount, customerDiscountRate, deliveryRate, deliveryEnabled, freeDeliveryThreshold, deliveryInformation, updateVariant } =
     useCart();
   const [checkoutMode, setCheckoutMode] = useState<"loading" | "cart" | "buy-now">("loading");
   const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(null);
@@ -103,8 +67,6 @@ export function CheckoutPageContent() {
   }, []);
 
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showAccountPrompt, setShowAccountPrompt] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [isRegisteredCustomer, setIsRegisteredCustomer] = useState(false);
 
@@ -203,163 +165,6 @@ export function CheckoutPageContent() {
     return true;
   };
 
-  const submitOrder = async () => {
-    if (isSubmitting || !validateCheckout()) {
-      return;
-    }
-
-    setIsSubmitting(true);
-    setErrorMessage("");
-
-    try {
-      const token = authStorage.getStorefrontToken();
-      let confirmationName = fullName.trim();
-      let confirmationPhone = phone.trim();
-      let confirmationEmail = email.trim();
-
-      if (token) {
-        const [profile, user] = await Promise.all([
-          customerService.getProfile(),
-          authService.getMe(),
-        ]);
-        confirmationName = `${profile.firstName} ${profile.lastName}`.trim();
-        confirmationPhone = profile.phone ?? "";
-        confirmationEmail = user.email;
-      }
-
-      const guestAccessToken = token ? undefined : createGuestAccessToken();
-      const referralAttribution = referralAttributionStorage.get();
-
-      const response = await apiClient<CreatedOrder>("/orders", {
-        method: "POST",
-        ...(token ? { token } : {}),
-        body: JSON.stringify({
-          source: "WEBSITE",
-
-          items: items.map((item) => ({
-            variantId: item.variant!.id,
-            quantity: item.quantity,
-          })),
-
-          guestName: token ? undefined : fullName.trim(),
-          guestEmail: token ? undefined : email.trim(),
-          guestPhone: token ? undefined : phone.trim(),
-          guestAccessToken,
-          referralCode: referralAttribution?.referralCode,
-          referralAttributionToken: referralAttribution?.attributionToken,
-
-          deliveryMethod: deliveryMethod === "delivery" ? "DELIVERY" : "PICKUP",
-          deliveryAddress:
-            deliveryMethod === "delivery" ? address.trim() : undefined,
-          deliveryCity: deliveryMethod === "delivery" ? city.trim() : undefined,
-          deliveryPostalCode:
-            deliveryMethod === "delivery"
-              ? postalCode.trim() || undefined
-              : undefined,
-        }),
-      });
-
-      const confirmationItems = response.items.map((orderItem) => {
-        const cartItem = items.find(
-          (item) => item.variant?.id === orderItem.variantId,
-        );
-
-        return {
-          id: orderItem.id,
-          product: {
-            id: cartItem?.product.id ?? orderItem.variantId,
-            name: cartItem?.product.name ?? "Order item",
-            price: orderItem.unitPrice,
-          },
-          variant: cartItem?.variant
-            ? {
-                id: cartItem.variant.id,
-                size: cartItem.variant.size,
-                color: cartItem.variant.color,
-                sku: cartItem.variant.sku,
-              }
-            : null,
-          imageUrl: cartItem?.imageUrl ?? null,
-          quantity: orderItem.quantity,
-        };
-      });
-      const persistedSubtotal = response.items.reduce(
-        (sum, item) => sum + item.unitPrice * item.quantity,
-        0,
-      );
-      const persistedPaymentMethod: Record<string, PaymentMethod> = {
-        "MTN Mobile Money": "mtn",
-        "Orange Money": "orange",
-        "Bank Card": "card",
-        "Cash Before Delivery": "cash",
-      };
-
-      orderConfirmationStorage.save({
-        id: response.id,
-        guestAccessToken,
-        orderNumber: response.orderNumber,
-        orderDate: response.createdAt,
-        orderStatus: response.status,
-
-        customer: {
-          fullName: confirmationName,
-          email: confirmationEmail,
-          phone: confirmationPhone,
-        },
-
-        delivery: {
-          method:
-            response.deliveryMethod === "DELIVERY" ? "delivery" : "pickup",
-          address: response.deliveryAddress ?? "",
-          city: response.deliveryCity ?? "",
-          postalCode: response.deliveryPostalCode ?? "",
-        },
-
-        paymentMethod:
-          persistedPaymentMethod[response.payment?.paymentMethod ?? ""] ??
-          "not-recorded",
-        paymentStatus: response.payment?.status ?? "NOT_RECORDED",
-
-        items: confirmationItems,
-
-        subtotal: persistedSubtotal,
-        discount: response.influencerDiscountAmount,
-        deliveryFee: response.deliveryFee,
-        total: response.totalAmount,
-      });
-
-      sessionStorage.setItem('maillot-pending-notch', JSON.stringify({ orderId: response.id, guestAccessToken, email: confirmationEmail }));
-      if (isBuyNow) buyNowStorage.clear();
-      else void clearCart();
-      window.location.href = "/payment";
-    } catch (error) {
-      console.error("Order creation failed:", error);
-
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to place your order. Please try again.",
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handlePlaceOrder = () => {
-    if (!validateCheckout()) {
-      return;
-    }
-
-    const token = authStorage.getStorefrontToken();
-
-    if (!token) {
-      setShowAccountPrompt(true);
-      return;
-    }
-
-    void submitOrder();
-  };
-
   const handleWhatsAppOrder = () => {
     if (!validateCheckout()) return;
     const number = whatsappNumber.replace(/\D/g, "");
@@ -380,11 +185,6 @@ export function CheckoutPageContent() {
       email.trim() ? `Email: ${email.trim()}` : "",
     ].filter(Boolean).join("\n");
     window.open(`https://wa.me/${number}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
-  };
-
-  const handleContinueAsGuest = () => {
-    setShowAccountPrompt(false);
-    void submitOrder();
   };
 
   return (
@@ -498,7 +298,7 @@ export function CheckoutPageContent() {
 
                 <button
                   type="button"
-                  disabled={!termsAccepted || isSubmitting}
+                  disabled={!termsAccepted}
                   onClick={handleWhatsAppOrder}
                   className="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-[4px] bg-[#D4AF37] text-[10px] font-extrabold uppercase text-black transition hover:bg-[#c49f25] disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -530,13 +330,6 @@ export function CheckoutPageContent() {
 
         <NewsletterSection />
 
-        {showAccountPrompt && (
-          <CheckoutAccountPrompt
-            onContinueAsGuest={handleContinueAsGuest}
-            onClose={() => setShowAccountPrompt(false)}
-            returnUrl={isBuyNow ? "/checkout?mode=buy-now" : "/checkout"}
-          />
-        )}
       </main>
     </CustomerLayout>
   );
